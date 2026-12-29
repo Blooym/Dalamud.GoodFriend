@@ -1,10 +1,13 @@
 using System;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Text.SeStringHandling;
+using Dalamud.Interface;
+using Dalamud.Interface.Components;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin.Services;
 using Dalamud.Utility;
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
+using FFXIVClientStructs.FFXIV.Component.GUI;
 using GoodFriend.Client.Http.Requests;
 using GoodFriend.Client.Http.Responses;
 using GoodFriend.Plugin.Base;
@@ -179,8 +182,29 @@ internal sealed class LoginStateModule : BaseModule
                 }
             }
             SiGui.AddTooltip(Strings.Modules_LoginStateModule_UI_LogoutMessage_Tooltip);
+
+            var messageColor = ImGui.ColorConvertU32ToFloat4(this.Config.MessageColor ?? GetDefaultMessageColor());
+            if (ImGui.ColorEdit4(Strings.Modules_LoginStateModule_UI_MessageColor, ref messageColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.NoAlpha | ImGuiColorEditFlags.NoDragDrop))
+            {
+                this.Config.MessageColor = ImGui.ColorConvertFloat4ToU32(messageColor);
+            }
+            if (ImGui.IsItemDeactivatedAfterEdit())
+            {
+                this.Config.Save();
+            }
+            ImGui.SameLine();
+            if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Sync, Strings.UI_ResetToDefault))
+            {
+                this.Config.MessageColor = null;
+                this.Config.Save();
+            }
         }
     }
+
+    /// <summary>
+    ///     Gets the default message color for the active game UI theme, packed as ABGR.
+    /// </summary>
+    private static unsafe uint GetDefaultMessageColor() => AtkStage.Instance()->AtkUIColorHolder->GetColor(true, LoginStateModuleConfig.DefaultMessageUiColorId);
 
     /// <summary>
     ///     Called when a player state update is received.
@@ -255,20 +279,25 @@ internal sealed class LoginStateModule : BaseModule
                 ? this.Config.LoginMessage.Format(friendCharacterData.NameString)
                 : this.Config.LogoutMessage.Format(friendCharacterData.NameString);
             var nameIndex = message.IndexOf(friendCharacterData.NameString, StringComparison.InvariantCultureIgnoreCase);
-            var seStringBuilder = new SeStringBuilder().AddUiForeground(34);
+            using var rentedBuilder = new RentedSeStringBuilder();
+            var messageColor = this.Config.MessageColor;
+            var seStringBuilder = messageColor.HasValue
+                ? rentedBuilder.Builder.PushColorRgba(messageColor.Value)
+                : rentedBuilder.Builder.PushColorType(LoginStateModuleConfig.DefaultMessageUiColorId);
             if (friendCharacterData.HomeWorld != DalamudInjections.ObjectTable.LocalPlayer?.HomeWorld.RowId && nameIndex >= 0)
             {
-                seStringBuilder.AddText(message[..nameIndex])
-                       .AddText(friendCharacterData.NameString)
-                       .AddIcon(BitmapFontIcon.CrossWorld)
-                       .AddText(Services.WorldSheet.GetRow(friendCharacterData.HomeWorld).Name.ExtractText())
-                       .AddText(message[(nameIndex + friendCharacterData.NameString.Length)..]);
+                seStringBuilder.Append(message[..nameIndex])
+                       .Append(friendCharacterData.NameString)
+                       .AppendIcon((uint)BitmapFontIcon.CrossWorld)
+                       .Append(Services.WorldSheet.GetRow(friendCharacterData.HomeWorld).Name.ExtractText())
+                       .Append(message[(nameIndex + friendCharacterData.NameString.Length)..]);
             }
             else
             {
-                seStringBuilder.AddText(message);
+                seStringBuilder.Append(message);
             }
-            DalamudInjections.ChatGui.Print(seStringBuilder.AddUiForegroundOff().Build());
+            seStringBuilder = messageColor.HasValue ? seStringBuilder.PopColor() : seStringBuilder.PopColorType();
+            DalamudInjections.ChatGui.Print(seStringBuilder.GetViewAsSpan());
         });
     }
 
@@ -417,6 +446,16 @@ internal sealed class LoginStateModule : BaseModule
         ///     The message to display when a friend logs out.
         /// </summary>
         public string LogoutMessage { get; set; } = "Your friend {0} has logged out.";
+
+        /// <summary>
+        ///     The game UIColor row used when no color is picked, which follows the game's UI theme.
+        /// </summary>
+        public const uint DefaultMessageUiColorId = 34;
+
+        /// <summary>
+        ///     The picked color of login and logout messages, packed as ABGR, or null to use the default.
+        /// </summary>
+        public uint? MessageColor { get; set; }
 
         /// <summary>
         ///     Validates a login/logout message.

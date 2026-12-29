@@ -81,6 +81,9 @@
   <data name="Modules_LoginStateModule_UI_LogoutMessage_Tooltip" xml:space="preserve">
     <value>Your message must contain {0} for the player's name.</value>
   </data>
+  <data name="Modules_LoginStateModule_UI_MessageColor" xml:space="preserve">
+    <value>Message color</value>
+  </data>
   <data name="Modules_PlayerStreamConnectionModule_Name" xml:space="preserve">
     <value>Player Stream Connection</value>
   </data>

@@ -165,6 +165,12 @@ namespace GoodFriend.Plugin.Localization {
             }
         }
         
+        internal static string Modules_LoginStateModule_UI_MessageColor {
+            get {
+                return ResourceManager.GetString("Modules_LoginStateModule_UI_MessageColor", resourceCulture);
+            }
+        }
+        
         internal static string Modules_PlayerStreamConnectionModule_Name {
             get {
                 return ResourceManager.GetString("Modules_PlayerStreamConnectionModule_Name", resourceCulture);
